@@ -35,6 +35,13 @@ function readClosedBills() {
 }
 let closedBills = readClosedBills();
 const billStatusKey = (bank, month) => bank + '|' + month;
+function nextOpenBillMonth(bank, month) {
+  let candidate = /^\d{4}-\d{2}$/.test(month || '') ? month : localDate.slice(0, 7);
+  for (let attempts = 0; attempts < 24 && closedBills[billStatusKey(bank, candidate)]?.closed; attempts++) {
+    candidate = monthAfter(candidate);
+  }
+  return candidate;
+}
 let readingPdf = false;
 let queue = [];
 const selectedPdf = new Set();
@@ -380,6 +387,53 @@ function render() {
   }
 }
 
+function sameAlertPurchase(incoming, existing) {
+  if (!incoming?.date || !incoming?.bank || !Number.isSafeInteger(incoming.cents)) return false;
+  return candidates([existing], {...incoming, month:incoming.month || incoming.date.slice(0, 7),
+    count:incoming.count || 1, part:incoming.part || 1}).length > 0;
+}
+
+function acknowledgeAlert(item) {
+  if (item.nativeKey) window.AndroidAlerts?.acknowledge(item.nativeKey);
+}
+
+function dismissAlert(item) {
+  if (!confirm('Excluir esta notificação da fila?')) return;
+  acknowledgeAlert(item);
+  queue = queue.filter(row => row !== item);
+  review();
+}
+
+function saveCashAlert(item) {
+  const current = readEntries();
+  const month = nextOpenBillMonth(item.bank, item.month || item.date.slice(0, 7));
+  const entry = {...item, id:crypto.randomUUID(), count:1, part:1,
+    month, confirmationPending:false, assumedCash:false,
+    updatedAt:Date.now()};
+  const alreadyThere = [...current.filter(row => !row.deleted), ...queue.filter(row => row !== item)]
+    .some(row => sameAlertPurchase(entry, row));
+  if (alreadyThere) {
+    acknowledgeAlert(item);
+    queue = queue.filter(row => row !== item);
+    $('status').textContent = 'Esta compra já está registrada ou aguardando revisão; a notificação duplicada foi removida.';
+    review();
+    return;
+  }
+  const next = [...current, entry];
+  try {localStorage.setItem(storageKey, JSON.stringify(next));}
+  catch {
+    $('status').textContent = 'Não foi possível salvar a compra. A notificação continua na fila.';
+    return;
+  }
+  entries = next;
+  acknowledgeAlert(item);
+  queue = queue.filter(row => row !== item);
+  $('month').value = entry.month;
+  render();
+  review();
+  $('status').textContent = 'Compra registrada à vista.';
+}
+
 function review(refreshPdf = true) {
   $('review').replaceChildren();
   const alerts = queue.filter(item => item.source !== 'pdf');
@@ -392,10 +446,20 @@ function review(refreshPdf = true) {
     const button = document.createElement('button');
     button.className = 'entry';
     button.textContent = item.name + ' · ' + (item.cents == null ? 'Valor pendente' : brl(item.cents)) +
-      (item.date ? ' · ' + item.date.split('-').reverse().join('/') : '') + ' · ' + paymentLabel(item) +
-      (item.confirmationPending ? ' · Confirmar compra' : '');
-    button.onclick = () => edit(item);
-    $('review').append(button);
+      (item.date ? ' · ' + item.date.split('-').reverse().join('/') : '') + ' · Fatura ' +
+      (item.month || item.date?.slice(0, 7) || '').split('-').reverse().join('/') + ' · ' + paymentLabel(item) +
+      (item.assumedCash ? ' · Toque para registrar' : item.confirmationPending ? ' · Confirmar compra' : '');
+    button.onclick = () => item.assumedCash ? saveCashAlert(item) : edit(item);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'danger-action alert-delete';
+    remove.textContent = 'Excluir';
+    remove.setAttribute('aria-label', 'Excluir notificação de ' + item.name);
+    remove.onclick = () => dismissAlert(item);
+    const row = document.createElement('div');
+    row.className = 'alert-review-item';
+    row.append(button, remove);
+    $('review').append(row);
   }
   if (!refreshPdf) return;
   $('pdf-rows').replaceChildren();
@@ -552,9 +616,11 @@ function edit(entry) {
   const cards = entry.id && entry.bank && !activeCards.includes(entry.bank) ? [...activeCards, entry.bank] : activeCards;
   const requestedCard = entry.bank || $('bank').value;
   setCardOptions(fields.bank, cards, requestedCard, cards.includes(requestedCard) ? '' : 'Escolher cartão');
+  const targetMonth = entry.source === 'alert' && entry.date
+    ? nextOpenBillMonth(requestedCard, entry.month || entry.date.slice(0, 7)) : entry.month;
   fields.date.value = entry.date || localDate;
   $('entry-date-label').textContent = entry.dateIsReference ? 'Data de referência' : 'Data da compra';
-  fields.month.value = entry.month || $('month').value;
+  fields.month.value = targetMonth || $('month').value;
   fields.amount.value = entry.cents == null ? '' : (entry.cents/100).toFixed(2);
   fields.count.value = installmentCount(entry) ?? (entry.source || entry.id ? '' : 1);
   fields.part.value = entry.part || 1;
@@ -603,6 +669,7 @@ $('set-one-payment').onclick = () => {
 form.onsubmit = event => {
   event.preventDefault();
   const entry = draft();
+  if (editing.source === 'alert') entry.month = nextOpenBillMonth(entry.bank, entry.month);
   if (entry.count && entry.part > entry.count) {
     fields.part.setCustomValidity('A parcela deve estar entre 1 e o total informado.');
     fields.part.reportValidity();
@@ -797,16 +864,22 @@ function queueSms(rows) {
     return;
   }
   const prior = readEntries();
-  const seen = new Set([...prior, ...queue].filter(row =>
+  const seenKeys = new Set([...prior, ...queue].filter(row =>
     !row.deleted && row.source === 'alert' && row.bank === 'CAIXA' && row.date && Number.isSafeInteger(row.cents))
     .map(smsKey));
+  const seenPurchases = [...prior.filter(row => !row.deleted), ...queue.filter(row => !row.deleted && row.source === 'alert')];
   let added = 0;
   for (const row of rows) {
     const key = smsKey(row);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    queue.push({...row, count:row.count || 1, part:row.part || 1, month:row.date.slice(0, 7),
-      category:suggestCategory(row.name, prior), confirmationPending:true, source:'alert'});
+    const month = nextOpenBillMonth('CAIXA', row.date.slice(0, 7));
+    const incoming = {...row, count:row.count || 1, part:row.part || 1, month};
+    if (seenKeys.has(key) || seenPurchases.some(existing => sameAlertPurchase(incoming, existing))) continue;
+    seenKeys.add(key);
+    const queued = {...incoming, category:suggestCategory(row.name, prior),
+      assumedCash:!row.count || row.count === 1,
+      confirmationPending:!row.count || row.count === 1, source:'alert'};
+    queue.push(queued);
+    seenPurchases.push(queued);
     added++;
   }
   const skipped = rows.length - added;
@@ -1049,11 +1122,28 @@ if (window.AndroidAlerts) {
       }
     }
     const alerts = JSON.parse(window.AndroidAlerts.pending());
-    queue = [...queue.filter(row => !row.nativeKey), ...alerts.filter(alert => !entries.some(entry => entry.nativeKey === alert.key)).map(alert => {
+    const knownPurchases = [...entries.filter(row => !row.deleted),
+      ...queue.filter(row => !row.deleted && !row.nativeKey)];
+    const nativeRows = [];
+    for (const alert of alerts) {
       const parsed = parseNotice(alert.text, alert.date);
       const date = parsed.date || alert.date;
-      return {...parsed, bank:alert.bank, date, month:date.slice(0,7), nativeKey:alert.key, source:'alert'};
-    })];
+      const item = {...parsed, bank:alert.bank, date,
+        month:nextOpenBillMonth(alert.bank, date.slice(0, 7)),
+        count:parsed.count || 1, part:parsed.part || 1,
+        assumedCash:!parsed.count || parsed.count === 1,
+        confirmationPending:!parsed.count || parsed.count === 1,
+        nativeKey:alert.key, source:'alert'};
+      const duplicate = entries.some(entry => entry.nativeKey === alert.key) ||
+        knownPurchases.some(existing => sameAlertPurchase(item, existing));
+      if (duplicate) {
+        window.AndroidAlerts.acknowledge(alert.key);
+        continue;
+      }
+      nativeRows.push(item);
+      knownPurchases.push(item);
+    }
+    queue = [...queue.filter(row => !row.nativeKey), ...nativeRows];
     review(false);
   };
   window.addEventListener('focus',refresh);

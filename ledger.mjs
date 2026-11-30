@@ -279,7 +279,7 @@ function sameMerchant(left, right) {
   if (tokensA.some(token => tokensB.includes(token))) return true;
   let prefix = 0;
   while (prefix < Math.min(a.length, b.length) && a[prefix] === b[prefix]) prefix++;
-  return prefix >= 10;
+  return prefix >= 8;
 }
 
 const centsMatch = (a, b) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= 1;

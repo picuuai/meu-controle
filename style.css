@@ -59,6 +59,7 @@ html[data-theme=dark] .danger-action {color: #ffaaa0}
 .alert-review-item .alert-delete {flex: 0 0 auto; margin: 0}
 
 .entry-card {border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 8px}
+.entry-card.possible-duplicate {border-color: #cc9d3d; box-shadow: inset 3px 0 #cc9d3d}
 .entry-card:last-child {margin-bottom: 0}
 .entry-card-header {display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap}
 .entry-card-header > span {flex: 1 1 135px; min-width: 0; overflow-wrap: anywhere; font-weight: 700}
@@ -135,7 +136,7 @@ html[data-theme=dark] .danger-action {color: #ffaaa0}
 .view-header {display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-block: 18px}
 .view-header h1 {margin: 0; font-size: clamp(1.8rem, 5vw, 2.65rem)}
 #add-entry {background: var(--accent); color: #122b24; border-color: transparent}
-.entry-filters {display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px}
+.entry-filters {display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: 12px}
 .list-status {color: var(--muted); margin-block: 0 12px; font-size: .9rem}
 .pagination {display: flex; justify-content: space-between; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line)}
 .pagination button:disabled {opacity: .5; cursor: default}

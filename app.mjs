@@ -287,6 +287,7 @@ function setBillClosed(bank, month, closed) {
     $('bill-status').textContent = 'Não foi possível salvar o fechamento neste aparelho.';
     return;
   }
+  scheduleDataSync();
   closedBills = next;
   if (closed) {
     const nextMonth = monthAfter(month);
@@ -432,6 +433,7 @@ function saveAlertPurchase(item) {
     $('status').textContent = 'Não foi possível salvar a compra. A notificação continua na fila.';
     return;
   }
+  scheduleDataSync();
   entries = next;
   acknowledgeAlert(item);
   queue = queue.filter(row => row !== item);
@@ -624,6 +626,7 @@ $('save-pdf').onclick = () => {
   const result = importStatementRows(readEntries(), statementRows, () => crypto.randomUUID(), Date.now(), selectedPdf);
   try {localStorage.setItem(storageKey, JSON.stringify(result.entries));}
   catch { $('status').textContent = 'Falha ao salvar no aparelho. A seleção foi preservada.'; return; }
+  scheduleDataSync();
   entries = result.entries;
   const pending = new Set(result.pending);
   queue = queue.filter(item => !selectedPdf.has(item) || pending.has(item));
@@ -729,6 +732,7 @@ form.onsubmit = event => {
   const next = [...current.filter(row => row.id !== entry.id),saved];
   try {localStorage.setItem(storageKey,JSON.stringify(next));}
   catch { $('match').textContent = 'Falha ao salvar no aparelho. Tente novamente.'; return; }
+  scheduleDataSync();
   entries = next;
   if (editing.nativeKey) window.AndroidAlerts?.acknowledge(editing.nativeKey);
   queue = queue.filter(row => row !== editing);
@@ -751,6 +755,7 @@ function deleteEntry(selected) {
   const next = current.map(row => row.id === entry.id ? removed : row);
   try {localStorage.setItem(storageKey, JSON.stringify(next));}
   catch { $('entry-status').textContent = 'Falha ao excluir no aparelho.'; return; }
+  scheduleDataSync();
   lastDeletion = {entry, updatedAt: removed.updatedAt};
   entries = next;
   $('entry-status').textContent = 'Lançamento excluído.';
@@ -771,6 +776,7 @@ $('undo-delete').onclick = () => {
   const next = current.map(row => row.id === entry.id ? restored : row);
   try {localStorage.setItem(storageKey, JSON.stringify(next));}
   catch { $('entry-status').textContent = 'Falha ao desfazer a exclusão.'; return; }
+  scheduleDataSync();
   entries = next;
   lastDeletion = undefined;
   $('entry-status').textContent = 'Lançamento restaurado.';
@@ -778,9 +784,52 @@ $('undo-delete').onclick = () => {
   render();
 };
 
-let syncToken = '';
+const syncTokenKey = 'meu-controle-sync-token';
+let syncToken = (() => {
+  try {return sessionStorage.getItem(syncTokenKey) || '';}
+  catch {return '';}
+})();
+let syncRunning = false;
 let scannedPairing;
 let pairingTimer;
+async function synchronizeData(background = false) {
+  if (!syncToken || syncRunning) return false;
+  syncRunning = true;
+  const status = $('sync-status');
+  if (!background) status.textContent = 'Sincronizando…';
+  try {
+    const synced = await syncEntries(syncToken, readEntries, readClosedBills);
+    const current = readEntries();
+    const next = mergeEntries(synced.entries, current);
+    const currentClosedBills = readClosedBills();
+    const nextClosedBills = mergeClosedBills(synced.closedBills, currentClosedBills);
+    const entriesChanged = JSON.stringify(next) !== JSON.stringify(current);
+    const billsChanged = JSON.stringify(nextClosedBills) !== JSON.stringify(currentClosedBills);
+    if (entriesChanged) localStorage.setItem(storageKey, JSON.stringify(next));
+    if (billsChanged) localStorage.setItem(billStatusStorageKey, JSON.stringify(nextClosedBills));
+    entries = next;
+    closedBills = nextClosedBills;
+    if (entriesChanged || billsChanged) render();
+    try {sessionStorage.setItem(syncTokenKey, syncToken);}
+    catch { /* Keep the credential in memory for this page session. */ }
+    if (!background) {
+      status.textContent = 'Lançamentos e fechamentos sincronizados. Atualização automática ativa enquanto o app estiver aberto.';
+    } else if (entriesChanged || billsChanged) {
+      status.textContent = 'Dados atualizados do outro aparelho.';
+    }
+    return true;
+  } catch (error) {
+    if (!background) status.textContent = error instanceof TypeError
+      ? 'Sem conexão com o GitHub. Tente novamente.'
+      : error.message;
+    return false;
+  } finally {
+    syncRunning = false;
+  }
+}
+function scheduleDataSync() {
+  if (syncToken) setTimeout(() => synchronizeData(true), 300);
+}
 $('pair-create').hidden = Boolean(window.AndroidAlerts);
 $('pair-create').onclick = async () => {
   const status = $('pair-status');
@@ -791,6 +840,7 @@ $('pair-create').onclick = async () => {
     input.focus();
     return;
   }
+  syncToken = token;
   $('pair-create').disabled = true;
   try {
     const {code, pin} = await createPairing(token);
@@ -803,6 +853,7 @@ $('pair-create').onclick = async () => {
     clearTimeout(pairingTimer);
     pairingTimer = setTimeout(() => $('pair-qr-dialog').close(), 4 * 60 * 1000);
     status.textContent = '';
+    setTimeout(() => synchronizeData(true), 300);
   } catch {
     status.textContent = 'Não foi possível gerar o QR de pareamento.';
   } finally {
@@ -847,30 +898,18 @@ $('sync-form').onsubmit = async event => {
   }
   field.value = '';
   $('sync-button').disabled = true;
-  status.textContent = 'Sincronizando…';
   try {
-    const synced = await syncEntries(syncToken, readEntries, readClosedBills);
-    const current = readEntries();
-    const next = mergeEntries(synced.entries, current);
-    const nextClosedBills = mergeClosedBills(synced.closedBills, readClosedBills());
-    localStorage.setItem(storageKey, JSON.stringify(next));
-    localStorage.setItem(billStatusStorageKey, JSON.stringify(nextClosedBills));
-    entries = next;
-    closedBills = nextClosedBills;
-    render();
-    status.textContent = next.length === synced.entries.length &&
-      next.every((entry, index) => entry === synced.entries[index]) &&
-      JSON.stringify(nextClosedBills) === JSON.stringify(synced.closedBills)
-      ? 'Lançamentos e fechamentos sincronizados.'
-      : 'Há alterações locais mais recentes. Sincronize novamente para enviá-las.';
-  } catch (error) {
-    status.textContent = error instanceof TypeError
-      ? 'Sem conexão com o GitHub. Tente novamente.'
-      : error.message;
+    await synchronizeData();
   } finally {
     $('sync-button').disabled = false;
   }
 };
+setInterval(() => {
+  if (!document.hidden) synchronizeData(true);
+}, 15000);
+window.addEventListener('focus', () => synchronizeData(true));
+window.addEventListener('online', () => synchronizeData(true));
+if (syncToken) synchronizeData(true);
 
 const lastEntryMonth = entries.filter(entry => !entry.deleted && /^\d{4}-\d{2}$/.test(entry.month))
   .reduce((latest, entry) => entry.month > latest ? entry.month : latest, '');

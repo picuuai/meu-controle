@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#122b24"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon-192.png"><link rel="stylesheet" href="./style.css?v=35"><title>Meu Controle</title></head><body>
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#122b24"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon-192.png"><link rel="stylesheet" href="./style.css?v=36"><title>Meu Controle</title></head><body>
 <header class="app-header">
   <a class="brand" href="#painel"><img src="./icon-192.png" alt="" width="32" height="32">Meu Controle</a>
   <a class="settings-link" href="#configuracoes" data-view-link="configuracoes">Configurações</a>
@@ -73,6 +73,8 @@
       <section id="pdf-review" class="pdf-review" hidden aria-label="Revisão da fatura">
         <div class="pdf-review-actions">
           <label class="review-check"><input type="checkbox" id="select-pdf-all">Selecionar todos</label>
+          <button id="unselect-pdf-all" type="button">Desmarcar todos</button>
+          <button id="remove-unselected-pdf" type="button">Remover desmarcados</button>
           <button id="save-pdf" type="button">Lançar selecionados</button>
         </div>
         <div id="pdf-rows"></div>
@@ -148,4 +150,4 @@
 <div class="actions"><button id="pair-pin-close" type="button">Cancelar</button><button type="submit">Parear e sincronizar</button></div>
 </form></dialog>
 <script src="./qrcode.js" defer></script>
-<script type="module" src="./app.mjs?v=35"></script></body></html>
+<script type="module" src="./app.mjs?v=36"></script></body></html>

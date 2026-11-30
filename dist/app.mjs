@@ -786,12 +786,22 @@ $('undo-delete').onclick = () => {
 
 const syncTokenKey = 'meu-controle-sync-token';
 let syncToken = (() => {
-  try {return sessionStorage.getItem(syncTokenKey) || '';}
+  try {return localStorage.getItem(syncTokenKey) || sessionStorage.getItem(syncTokenKey) || '';}
   catch {return '';}
 })();
 let syncRunning = false;
 let scannedPairing;
 let pairingTimer;
+function persistSyncToken() {
+  try {
+    localStorage.setItem(syncTokenKey, syncToken);
+    sessionStorage.removeItem(syncTokenKey);
+    $('clear-sync-token').hidden = false;
+  } catch {
+    try {sessionStorage.setItem(syncTokenKey, syncToken);}
+    catch { /* Keep the credential in memory for this page session. */ }
+  }
+}
 async function synchronizeData(background = false) {
   if (!syncToken || syncRunning) return false;
   syncRunning = true;
@@ -810,8 +820,7 @@ async function synchronizeData(background = false) {
     entries = next;
     closedBills = nextClosedBills;
     if (entriesChanged || billsChanged) render();
-    try {sessionStorage.setItem(syncTokenKey, syncToken);}
-    catch { /* Keep the credential in memory for this page session. */ }
+    persistSyncToken();
     if (!background) {
       status.textContent = 'Lançamentos e fechamentos sincronizados. Atualização automática ativa enquanto o app estiver aberto.';
     } else if (entriesChanged || billsChanged) {
@@ -830,6 +839,15 @@ async function synchronizeData(background = false) {
 function scheduleDataSync() {
   if (syncToken) setTimeout(() => synchronizeData(true), 300);
 }
+$('clear-sync-token').hidden = !syncToken;
+$('clear-sync-token').onclick = () => {
+  if (!confirm('Remover a chave de sincronização salva neste aparelho?')) return;
+  localStorage.removeItem(syncTokenKey);
+  sessionStorage.removeItem(syncTokenKey);
+  syncToken = '';
+  $('clear-sync-token').hidden = true;
+  $('sync-status').textContent = 'Chave removida deste aparelho.';
+};
 $('pair-create').hidden = Boolean(window.AndroidAlerts);
 $('pair-create').onclick = async () => {
   const status = $('pair-status');
@@ -844,6 +862,7 @@ $('pair-create').onclick = async () => {
   $('pair-create').disabled = true;
   try {
     const {code, pin} = await createPairing(token);
+    persistSyncToken();
     const qr = window.qrcode(0, 'M');
     qr.addData(code);
     qr.make();

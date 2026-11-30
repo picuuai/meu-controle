@@ -1,9 +1,15 @@
 export function parseNotice(text, receivedDate = new Date().toLocaleDateString('sv-SE')) {
+  const detail = text.match(/\b(?:parcela|parc\.?\s*)\s*(\d{1,3})\s*(?:\/|de)\s*(\d{1,3})\b/i) ||
+    text.match(/\b(\d{1,3})\s*(?:\/|de)\s*(\d{1,3})\s*(?:parcelas?|parc\.?)\b/i);
+  const detailPart = Number(detail?.[1]);
+  const detailCount = Number(detail?.[2]);
   const caixaPurchase = text.match(/\bCAIXA\s*:\s*Compra\s+aprovada\s+em\s+(.+?)[,\s]+R\s*\$\s*([\d.]+,\d{2})(?:\s+em\s+(\d{1,3})\s*(?:x\b|vezes\b|parcelas?\b))?\s*,?\s*(\d{2})\/(\d{2})(?:\/(\d{4}))?(?:\s+(?:às|as)\s+(\d{2}:\d{2}))?/iu);
   if (caixaPurchase) {
     const [, name, amount, installments, day, month, year, time] = caixaPurchase;
-    const count = Number(installments) || null;
-    return {name:name.trim(), cents:toCents(amount), count:count <= 120 ? count : null, part:1, bank:'CAIXA',
+    const detectedCount = detailCount || Number(installments) || null;
+    const count = detectedCount <= 120 ? detectedCount : null;
+    const part = count && detailPart >= 1 && detailPart <= count ? detailPart : 1;
+    return {name:name.trim(), cents:toCents(amount), count, part, bank:'CAIXA',
       ...noticeDate(day, month, year, receivedDate), ...(time && {time})};
   }
   const compact = text.trim().match(/^(?:29194\s*[:\n]\s*)?(.+?)\s+compra\s+(\d{3,9})\s+(\d{2})\/(\d{2})\/(\d{4})$/iu);
@@ -14,14 +20,16 @@ export function parseNotice(text, receivedDate = new Date().toLocaleDateString('
   }
   const price = text.match(/R\s*\$\s*([\d.]+,\d{2})/i);
   const installments = text.match(/\b(\d{1,3})\s*(?:x\b|parcelas?\b|vezes\b)/i);
-  const count = Number(installments?.[1]) || null;
+  const detectedCount = detailCount || Number(installments?.[1]) || null;
+  const count = detectedCount <= 120 ? detectedCount : null;
   const merchant = /\b(?:estabelecimento\s*[:\-]?|em|na loja)\s+(?!\d|R\s*\$)([^.\n;]+?)(?=\s+(?:em|de|no dia|no cart[aã]o)\s+(?:\d|R\s*\$)|[.;\n]|$)/i;
   const name = text.match(merchant)?.[1]?.trim();
   const bank = /\bita[uú](?!\p{L})/iu.test(text) ? 'Itaú' : /\bcaixa\b/i.test(text) ? 'CAIXA' : undefined;
   const date = text.match(/\b(\d{2})\/(\d{2})\/(\d{4})\b/);
   const dateValue = date && date[3] + '-' + date[2] + '-' + date[1];
   return {name: name || 'Compra do cartão', cents: price ? toCents(price[1]) : null,
-    count: count <= 120 ? count : null, part: 1, ...(bank && {bank}), ...(dateValue && {date: dateValue})};
+    count, part: count && detailPart >= 1 && detailPart <= count ? detailPart : 1,
+    ...(bank && {bank}), ...(dateValue && {date: dateValue})};
 }
 
 function noticeDate(day, month, year, receivedDate) {

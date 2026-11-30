@@ -404,10 +404,17 @@ function dismissAlert(item) {
   review();
 }
 
-function saveCashAlert(item) {
+function canSaveAlert(item) {
+  return item.source === 'alert' && Boolean(item.name) && item.name !== 'Compra do cartão' &&
+    Boolean(item.bank && item.date && Number.isSafeInteger(item.cents) && installmentCount(item));
+}
+
+function saveAlertPurchase(item) {
   const current = readEntries();
   const month = nextOpenBillMonth(item.bank, item.month || item.date.slice(0, 7));
-  const entry = {...item, id:crypto.randomUUID(), count:1, part:1,
+  const count = installmentCount(item) || 1;
+  const part = item.part || 1;
+  const entry = {...item, id:crypto.randomUUID(), count, part,
     month, confirmationPending:false, assumedCash:false,
     updatedAt:Date.now()};
   const alreadyThere = [...current.filter(row => !row.deleted), ...queue.filter(row => row !== item)]
@@ -431,7 +438,7 @@ function saveCashAlert(item) {
   $('month').value = entry.month;
   render();
   review();
-  $('status').textContent = 'Compra registrada à vista.';
+  $('status').textContent = 'Compra registrada: ' + paymentLabel(entry) + ' na fatura ' + month.split('-').reverse().join('/') + '.';
 }
 
 function review(refreshPdf = true) {
@@ -448,8 +455,8 @@ function review(refreshPdf = true) {
     button.textContent = item.name + ' · ' + (item.cents == null ? 'Valor pendente' : brl(item.cents)) +
       (item.date ? ' · ' + item.date.split('-').reverse().join('/') : '') + ' · Fatura ' +
       (item.month || item.date?.slice(0, 7) || '').split('-').reverse().join('/') + ' · ' + paymentLabel(item) +
-      (item.assumedCash ? ' · Toque para registrar' : item.confirmationPending ? ' · Confirmar compra' : '');
-    button.onclick = () => item.assumedCash ? saveCashAlert(item) : edit(item);
+      (canSaveAlert(item) ? ' · Toque para registrar' : item.confirmationPending ? ' · Confirmar compra' : '');
+    button.onclick = () => canSaveAlert(item) ? saveAlertPurchase(item) : edit(item);
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'danger-action alert-delete';

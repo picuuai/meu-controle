@@ -479,6 +479,8 @@ function review(refreshPdf = true) {
     $('select-pdf-all').checked = total === pdfRows.length && total > 0;
     $('select-pdf-all').indeterminate = total > 0 && total < pdfRows.length;
     $('save-pdf').disabled = !total;
+    $('unselect-pdf-all').disabled = !total;
+    $('remove-unselected-pdf').disabled = total === pdfRows.length;
     $('save-pdf').textContent = total ? 'Lançar selecionados (' + total + ')' : 'Lançar selecionados';
   };
   $('select-pdf-all').onchange = event => {
@@ -487,6 +489,22 @@ function review(refreshPdf = true) {
       else selectedPdf.delete(item);
     }
     review();
+  };
+  $('unselect-pdf-all').onclick = () => {
+    for (const item of pdfRows) selectedPdf.delete(item);
+    review();
+  };
+  $('remove-unselected-pdf').onclick = () => {
+    const ignored = new Set(pdfRows.filter(item => !selectedPdf.has(item)));
+    if (!ignored.size) {
+      $('status').textContent = 'Não há lançamentos desmarcados para remover.';
+      return;
+    }
+    queue = queue.filter(item => !ignored.has(item));
+    statementRows = statementRows.filter(item => !ignored.has(item));
+    for (const item of ignored) selectedPdf.delete(item);
+    review();
+    $('status').textContent = ignored.size + ' lançamentos desmarcados removidos da revisão; nenhum foi gravado.';
   };
   let billingMonth;
   let previousPending;
@@ -527,7 +545,19 @@ function review(refreshPdf = true) {
     };
     const header = document.createElement('div');
     header.className = 'pdf-row-header';
-    header.append(checkbox, button);
+    const ignore = document.createElement('button');
+    ignore.type = 'button';
+    ignore.className = 'danger-action pdf-ignore';
+    ignore.textContent = 'Ignorar';
+    ignore.setAttribute('aria-label', 'Ignorar lançamento ' + item.name);
+    ignore.onclick = () => {
+      selectedPdf.delete(item);
+      queue = queue.filter(row => row !== item);
+      statementRows = statementRows.filter(row => row !== item);
+      review();
+      $('status').textContent = 'Lançamento removido da revisão; não foi gravado.';
+    };
+    header.append(checkbox, button, ignore);
     const fields = document.createElement('div');
     fields.className = 'pdf-row-fields';
     const category = document.createElement('select');

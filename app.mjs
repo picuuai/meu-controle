@@ -514,18 +514,14 @@ function review(refreshPdf = true) {
   $('pdf-review').hidden = !pdfRows.length;
   const selectionChanged = () => {
     const total = pdfRows.filter(item => selectedPdf.has(item)).length;
-    $('select-pdf-all').checked = total === pdfRows.length && total > 0;
-    $('select-pdf-all').indeterminate = total > 0 && total < pdfRows.length;
+    $('select-pdf-all').disabled = total === pdfRows.length && total > 0;
     $('save-pdf').disabled = !total;
     $('unselect-pdf-all').disabled = !total;
     $('remove-unselected-pdf').disabled = total === pdfRows.length;
     $('save-pdf').textContent = total ? 'Lançar selecionados (' + total + ')' : 'Lançar selecionados';
   };
-  $('select-pdf-all').onchange = event => {
-    for (const item of pdfRows) {
-      if (event.target.checked) selectedPdf.add(item);
-      else selectedPdf.delete(item);
-    }
+  $('select-pdf-all').onclick = () => {
+    for (const item of pdfRows) selectedPdf.add(item);
     review();
   };
   $('unselect-pdf-all').onclick = () => {
@@ -572,13 +568,21 @@ function review(refreshPdf = true) {
     button.onclick = () => edit(item);
     const row = document.createElement('div');
     row.className = 'pdf-row';
-    const checkbox = document.createElement('input');
-    checkbox.type = 'checkbox';
-    checkbox.checked = selectedPdf.has(item);
-    checkbox.setAttribute('aria-label', 'Selecionar ' + item.name + ' ' + brl(item.cents));
-    checkbox.onchange = () => {
-      if (checkbox.checked) selectedPdf.add(item);
-      else selectedPdf.delete(item);
+    const select = document.createElement('button');
+    select.type = 'button';
+    select.className = 'pdf-select';
+    const updateSelectionButton = () => {
+      const selected = selectedPdf.has(item);
+      select.textContent = selected ? 'Selecionado' : 'Selecionar';
+      select.classList.toggle('is-selected', selected);
+      select.setAttribute('aria-pressed', String(selected));
+      select.setAttribute('aria-label', (selected ? 'Desmarcar ' : 'Selecionar ') + item.name + ' ' + brl(item.cents));
+    };
+    updateSelectionButton();
+    select.onclick = () => {
+      if (selectedPdf.has(item)) selectedPdf.delete(item);
+      else selectedPdf.add(item);
+      updateSelectionButton();
       selectionChanged();
     };
     const header = document.createElement('div');
@@ -595,7 +599,7 @@ function review(refreshPdf = true) {
       review();
       $('status').textContent = 'Lançamento removido da revisão; não foi gravado.';
     };
-    header.append(checkbox, button, ignore);
+    header.append(select, button, ignore);
     const fields = document.createElement('div');
     fields.className = 'pdf-row-fields';
     const category = document.createElement('select');
@@ -630,7 +634,7 @@ function review(refreshPdf = true) {
       updateLabel();
       if (!confirmed && item.count) {
         selectedPdf.add(item);
-        checkbox.checked = true;
+        updateSelectionButton();
         selectionChanged();
       }
     };

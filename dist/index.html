@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#122b24"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon-192.png"><link rel="stylesheet" href="./style.css?v=36"><title>Meu Controle</title></head><body>
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#122b24"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon-192.png"><link rel="stylesheet" href="./style.css?v=37"><title>Meu Controle</title></head><body>
 <header class="app-header">
   <a class="brand" href="#painel"><img src="./icon-192.png" alt="" width="32" height="32">Meu Controle</a>
   <a class="settings-link" href="#configuracoes" data-view-link="configuracoes">Configurações</a>
@@ -45,7 +45,11 @@
       <div class="entry-filters">
         <label class="entry-search">Buscar descrição <input type="search" id="search" placeholder="Ex.: supermercado"></label>
         <label>Parcelamento <select id="entry-state"><option value="">Todos</option><option value="pending">Pendentes</option><option value="confirmed">Definidos</option></select></label>
+        <label>Conferência <select id="entry-audit-filter"><option value="">Todos</option><option value="duplicates">Possíveis duplicados</option><option value="forecast">Previstos</option><option value="recorded">Confirmados</option></select></label>
+        <label>Ordenar por <select id="entry-sort"><option value="date-desc">Data: recente primeiro</option><option value="date-asc">Data: antiga primeiro</option><option value="amount-desc">Valor: maior primeiro</option><option value="amount-asc">Valor: menor primeiro</option><option value="name-asc">Descrição: A–Z</option></select></label>
       </div>
+      <p id="duplicate-summary" class="list-status" role="status"></p>
+      <p id="entry-filter-total" class="list-status" role="status"></p>
       <p id="entry-status" role="status"></p><button id="undo-delete" type="button" hidden>Desfazer exclusão</button>
       <p id="entry-page-status" class="list-status" role="status"></p>
       <section id="pending-section" hidden><h3>Parcelamentos pendentes</h3><div id="pending-entries"></div></section>
@@ -152,4 +156,4 @@
 <div class="actions"><button id="pair-pin-close" type="button">Cancelar</button><button type="submit">Parear e sincronizar</button></div>
 </form></dialog>
 <script src="./qrcode.js" defer></script>
-<script type="module" src="./app.mjs?v=39"></script></body></html>
+<script type="module" src="./app.mjs?v=40"></script></body></html>

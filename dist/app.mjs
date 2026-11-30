@@ -312,6 +312,27 @@ function render() {
   const category = $('category-filter').value;
   const selected = entries.filter(entry =>
     !entry.deleted && (!card || entry.bank === card) && (!category || categoryOf(entry) === category));
+  const monthRows = entries.filter(entry => !entry.deleted)
+    .map(entry => ({entry, bill:forMonth(entry, month)})).filter(row => row.bill);
+  const duplicatePairs = [];
+  const possibleDuplicateIds = new Set();
+  for (let i = 0; i < monthRows.length; i++) {
+    for (let j = i + 1; j < monthRows.length; j++) {
+      const left = monthRows[i];
+      const right = monthRows[j];
+      if (left.entry.bank !== right.entry.bank || left.entry.date !== right.entry.date ||
+          left.bill.part !== right.bill.part || left.bill.cents !== right.bill.cents ||
+          left.entry.count !== right.entry.count) continue;
+      if (!candidates([right.entry], {...left.entry, month, part:left.bill.part, cents:left.bill.cents}).length) continue;
+      duplicatePairs.push([left, right]);
+      possibleDuplicateIds.add(left.entry.id);
+      possibleDuplicateIds.add(right.entry.id);
+    }
+  }
+  $('duplicate-summary').textContent = duplicatePairs.length
+    ? 'Atenção: ' + possibleDuplicateIds.size + ' lançamentos aparecem em ' + duplicatePairs.length +
+      ' par(es) com mesma data, parcela e valor. Use “Possíveis duplicados” para conferir; nada será excluído automaticamente.'
+    : 'Nenhum possível duplicado encontrado neste mês com a mesma data, parcela e valor.';
   const visible = selected.map(entry => ({entry, bill:forMonth(entry,month),
     forecast: Boolean(entry.projection) || entry.month < month})).filter(row => row.bill);
   visible.sort((a,b) => b.entry.date.localeCompare(a.entry.date) ||
@@ -336,8 +357,22 @@ function render() {
   renderBills(month);
   const query = $('search').value.trim().toLocaleLowerCase('pt-BR');
   const state = $('entry-state').value;
-  const results = visible.filter(({entry}) => entry.name.toLocaleLowerCase('pt-BR').includes(query) &&
-    (!state || (Boolean(installmentCount(entry)) === (state === 'confirmed'))));
+  const audit = $('entry-audit-filter').value;
+  const results = visible.filter(({entry,forecast}) => entry.name.toLocaleLowerCase('pt-BR').includes(query) &&
+    (!state || (Boolean(installmentCount(entry)) === (state === 'confirmed'))) &&
+    (audit !== 'duplicates' || possibleDuplicateIds.has(entry.id)) &&
+    (audit !== 'forecast' || forecast) && (audit !== 'recorded' || !forecast));
+  const sort = $('entry-sort').value;
+  if (sort === 'date-asc') results.sort((a,b) => a.entry.date.localeCompare(b.entry.date) ||
+    (a.entry.time || '').localeCompare(b.entry.time || ''));
+  else if (sort === 'amount-desc') results.sort((a,b) => b.bill.cents - a.bill.cents || b.entry.date.localeCompare(a.entry.date));
+  else if (sort === 'amount-asc') results.sort((a,b) => a.bill.cents - b.bill.cents || b.entry.date.localeCompare(a.entry.date));
+  else if (sort === 'name-asc') results.sort((a,b) => a.entry.name.localeCompare(b.entry.name,'pt-BR') || b.entry.date.localeCompare(a.entry.date));
+  else results.sort((a,b) => b.entry.date.localeCompare(a.entry.date) ||
+    (b.entry.time || '').localeCompare(a.entry.time || ''));
+  $('entry-filter-total').textContent = results.length
+    ? 'Com estes filtros: ' + results.length + ' lançamento(s) · ' + brl(results.reduce((sum,row) => sum + row.bill.cents,0))
+    : 'Nenhum lançamento corresponde aos filtros.';
   const pages = Math.max(1, Math.ceil(results.length / entriesPerPage));
   entryPage = Math.min(entryPage, pages);
   const start = (entryPage - 1) * entriesPerPage;
@@ -355,13 +390,14 @@ function render() {
   for (const {entry,bill,forecast} of pageRows) {
     const card = document.createElement('div');
     card.className = 'entry-card';
+    if (possibleDuplicateIds.has(entry.id)) card.classList.add('possible-duplicate');
     const header = document.createElement('div');
     header.className = 'entry-card-header';
     const detail = document.createElement('span');
     detail.textContent = entry.name;
     const subtitle = document.createElement('small');
     subtitle.textContent = [categoryOf(entry), entry.bank, [entry.date.split('-').reverse().join('/'), entry.time].filter(Boolean).join(' '),
-      paymentLabel(entry, bill.part), forecast ? 'Previsto' : ''].filter(Boolean).join(' · ');
+      paymentLabel(entry, bill.part), forecast ? 'Previsto' : '', possibleDuplicateIds.has(entry.id) ? 'Possível duplicado' : ''].filter(Boolean).join(' · ');
     detail.append(subtitle);
     const value = document.createElement('b');
     value.textContent = brl(bill.cents);
@@ -940,6 +976,8 @@ $('month').onchange = () => {$('month').value ||= localDate.slice(0,7); resetEnt
 $('filter').onchange = resetEntryPage;
 $('category-filter').onchange = resetEntryPage;
 $('entry-state').onchange = resetEntryPage;
+$('entry-audit-filter').onchange = resetEntryPage;
+$('entry-sort').onchange = resetEntryPage;
 $('search').oninput = resetEntryPage;
 $('add').onclick = () => edit({});
 $('add-entry').onclick = () => edit({});

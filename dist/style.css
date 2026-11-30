@@ -52,6 +52,10 @@ html[data-theme=dark] .danger-action {color: #ffaaa0}
 #pending-section h3 {font-size: 1rem; margin: 0 0 8px}
 #pending-section .entry:last-child {margin-bottom: 0}
 
+.alert-review-item {display: flex; align-items: stretch; gap: 8px; margin-bottom: 8px}
+.alert-review-item .entry {flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; text-align: left}
+.alert-review-item .alert-delete {flex: 0 0 auto; margin: 0}
+
 .entry-card {border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 8px}
 .entry-card:last-child {margin-bottom: 0}
 .entry-card-header {display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap}

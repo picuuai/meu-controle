@@ -61,7 +61,9 @@ public class CardAlerts extends NotificationListenerService {
         String lower = text.toLowerCase(Locale.ROOT);
         if (!lower.contains("compra") || !lower.contains("r$") ||
             lower.matches("(?s).*(negad|recusad|cancelad|estorn|tentativa|não aprovad|nao aprovad).*")) return;
-        String key = alert.getKey() + ":" + alert.getPostTime();
+        String fingerprint = bank + "\n" + alert.getKey() + "\n" + text.toLowerCase(Locale.ROOT)
+            .replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
+        String key = "bank:" + UUID.nameUUIDFromBytes(fingerprint.getBytes(StandardCharsets.UTF_8));
         save(key, bank, text, alert.getPostTime());
     }
 
@@ -117,15 +119,22 @@ public class CardAlerts extends NotificationListenerService {
     static void acknowledge(Context context, String key) {
         SharedPreferences.Editor editor = queue(context).edit().remove(key);
         if (key.startsWith("sms:")) editor.putBoolean("seen:" + key, true);
+        else editor.putLong("seen-alert:" + key, System.currentTimeMillis());
         editor.apply();
     }
 
     private void save(String key, String bank, String text, long timestamp) {
         try {
+            SharedPreferences pending = queue(this);
+            if (key.startsWith("bank:")) {
+                if (pending.contains(key)) return;
+                long seenAt = pending.getLong("seen-alert:" + key, 0);
+                if (System.currentTimeMillis() - seenAt < 10 * 60 * 1000L) return;
+            }
             JSONObject entry = new JSONObject()
                 .put("key", key).put("bank", bank).put("text", text)
                 .put("date", Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDate().toString());
-            queue(this).edit().putString(key, entry.toString()).apply();
+            pending.edit().remove("seen-alert:" + key).putString(key, entry.toString()).apply();
         } catch (JSONException ignored) {
             // A malformed alert leaves the pending purchases untouched.
         }
